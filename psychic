@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+
+step=1
+hits=0
+recent=()
+
+while true; do
+    # Отбрасываем остаток диапазона RANDOM для равных шансов всех цифр.
+    while (( (sample = RANDOM) >= 32760 )); do :; done
+    secret=$((sample % 10))
+
+    printf 'Step: %d\n' "$step"
+    while true; do
+        printf 'Please enter number from 0 to 9 (q - quit): '
+        IFS= read -r guess || exit 0
+        case $guess in
+            q) exit 0 ;;
+            [0-9]) break ;;
+            *) printf 'Invalid input. Try again.\n' ;;
+        esac
+    done
+
+    if [[ $guess == "$secret" ]]; then
+        printf 'Hit! My number: %d\n' "$secret"
+        ((hits += 1))
+        color=$'\e[32m'
+    else
+        printf 'Miss! My number: %d\n' "$secret"
+        color=$'\e[31m'
+    fi
+
+    hit_percent=$((hits * 100 / step))
+    printf 'Hit: %d%% Miss: %d%%\n' "$hit_percent" "$((100 - hit_percent))"
+
+    recent+=("$color$secret"$'\e[0m')
+    if (( ${#recent[@]} > 10 )); then
+        recent=("${recent[@]:1}")
+    fi
+    printf 'Numbers:'
+    printf ' %s' "${recent[@]}"
+    printf '\n'
+    ((step += 1))
+done
