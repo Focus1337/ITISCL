@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+
+goal=(1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 0)
+board=("${goal[@]}")
+blank=15
+
+find_neighbors() {
+    neighbors=()
+    if (( blank % 4 > 0 )); then neighbors+=("$((blank - 1))"); fi
+    if (( blank >= 4 )); then neighbors+=("$((blank - 4))"); fi
+    if (( blank % 4 < 3 )); then neighbors+=("$((blank + 1))"); fi
+    if (( blank < 12 )); then neighbors+=("$((blank + 4))"); fi
+}
+
+slide_tile() {
+    local position=$1
+    board[blank]=${board[position]}
+    board[position]=0
+    blank=$position
+}
+
+is_solved() {
+    [[ "${board[*]}" == "${goal[*]}" ]]
+}
+
+show_board() {
+    local index tile
+    printf '+-------------------+\n'
+    for ((index = 0; index < 16; index++)); do
+        if (( index > 0 && index % 4 == 0 )); then
+            printf '|-------------------|\n'
+        fi
+        tile=${board[index]}
+        if (( tile == 0 )); then tile=; fi
+        printf '| %-2s ' "$tile"
+        if (( index % 4 == 3 )); then printf '|\n'; fi
+    done
+    printf '+-------------------+\n'
+}
+
+# Перемешиваем допустимыми ходами, чтобы поле всегда можно было собрать.
+while is_solved; do
+    previous_blank=-1
+    for ((shuffle_move = 0; shuffle_move < 32; shuffle_move++)); do
+        find_neighbors
+        choices=()
+        for position in "${neighbors[@]}"; do
+            if (( position != previous_blank )); then choices+=("$position"); fi
+        done
+        previous_blank=$blank
+        slide_tile "${choices[RANDOM % ${#choices[@]}]}"
+    done
+done
+
+step=1
+invalid_move=false
+while true; do
+    printf 'Ход № %d\n' "$step"
+    show_board
+    find_neighbors
+
+    if [[ $invalid_move == true ]]; then
+        printf 'Неверный ход!\n'
+        allowed=()
+        for position in "${neighbors[@]}"; do allowed+=("${board[position]}"); done
+        printf 'Можно выбрать: %s' "${allowed[0]}"
+        printf ', %s' "${allowed[@]:1}"
+        printf '\n'
+    fi
+    printf 'Ваш ход (q - выход): '
+    IFS= read -r answer || exit 0
+    if [[ $answer == q ]]; then exit 0; fi
+
+    invalid_move=true
+    for position in "${neighbors[@]}"; do
+        if [[ $answer == "${board[position]}" ]]; then
+            slide_tile "$position"
+            invalid_move=false
+            break
+        fi
+    done
+
+    if [[ $invalid_move == true ]]; then continue; fi
+    if is_solved; then
+        printf 'Вы собрали головоломку за %d ходов.\n' "$step"
+        show_board
+        exit 0
+    fi
+    ((step += 1))
+done
