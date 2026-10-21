@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+
+set -o pipefail
+
+usage() {
+    printf 'Использование: %s -d каталог -n имя_архива\n' "${0##*/}" >&2
+    exit 1
+}
+
+source_dir=
+name=
+while getopts ':d:n:' option; do
+    case $option in
+        d) source_dir=$OPTARG ;;
+        n) name=$OPTARG ;;
+        *) usage ;;
+    esac
+done
+shift "$((OPTIND - 1))"
+
+if (( $# != 0 )) || [[ -z $source_dir || -z $name || $name == */* || $name == . || $name == .. ]]; then
+    usage
+fi
+if [[ ! -d $source_dir ]]; then
+    printf 'Каталог не найден: %s\n' "$source_dir" >&2
+    exit 1
+fi
+
+output=./$name
+if [[ -e $output || -L $output ]]; then
+    printf 'Файл уже существует: %s\n' "$output" >&2
+    exit 1
+fi
+
+IFS= read -r -d '' source_path < <(realpath -ez -- "$source_dir") || exit 1
+IFS= read -r -d '' working_path < <(realpath -ez -- .) || exit 1
+temporary=$(mktemp './.mkarch.XXXXXXXX') || exit 1
+trap 'rm -f -- "$temporary"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Если архив создаётся внутри исходного каталога, исключаем временный файл.
+source_prefix=${source_path%/}/
+temp_absolute=${working_path%/}/${temporary#./}
+exclusions=()
+if [[ $temp_absolute == "$source_prefix"* ]]; then
+    relative=${temp_absolute#"$source_prefix"}
+    exclusions=(--no-wildcards --anchored "--exclude=./$relative")
+fi
+
+cat > "$temporary" <<'STUB' || exit 1
+#!/usr/bin/env bash
+
+set -o pipefail
+
+usage() {
+    printf 'Использование: %s [-o каталог]\n' "${0##*/}" >&2
+    exit 1
+}
+
+destination=.
+while getopts ':o:' option; do
+    case $option in
+        o) destination=$OPTARG ;;
+        *) usage ;;
+    esac
+done
+shift "$((OPTIND - 1))"
+
+if (( $# != 0 )) || [[ -z $destination ]]; then usage; fi
+mkdir -p -- "$destination" || exit 1
+
+base64 --decode <<'ARCHIVE_DATA' | tar -xzf - -C "$destination"
+STUB
+
+tar -czf - "${exclusions[@]}" -C "$source_path" -- . | base64 >> "$temporary" || exit 1
+printf '%s\n' ARCHIVE_DATA >> "$temporary" || exit 1
+chmod 755 -- "$temporary" || exit 1
+
+# Публикуем готовый файл без перезаписи, даже если цель появилась во время упаковки.
+mv -nT -- "$temporary" "$output" || exit 1
+if [[ -e $temporary ]]; then
+    printf 'Файл уже существует: %s\n' "$output" >&2
+    exit 1
+fi
+trap - EXIT
