@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+
+trap 'printf "\nДля выхода введите q или Q.\n"' INT
+
+# Дно стека хранится по индексу 0, вершина — последний элемент.
+stack_A=(8 7 6 5 4 3 2 1)
+stack_B=()
+stack_C=()
+
+show_cell() {
+    local -n stack="stack_$1"
+    local index=$2
+    printf '|%s|' "${stack[index]:- }"
+}
+
+show_towers() {
+    local index
+    for ((index = 7; index >= 0; index--)); do
+        show_cell A "$index"
+        printf '  '
+        show_cell B "$index"
+        printf '  '
+        show_cell C "$index"
+        printf '\n'
+    done
+    printf '+-+  +-+  +-+\n A    B    C\n'
+}
+
+step=1
+show_towers
+
+while true; do
+    printf 'Ход № %d (откуда, куда): ' "$step"
+    if IFS= read -r move; then
+        :
+    elif (( $? == 130 )); then
+        continue
+    else
+        exit 1
+    fi
+
+    case $move in
+        q|Q) exit 1 ;;
+    esac
+
+    if [[ ! ${move^^} =~ ^[[:blank:]]*([ABC])[[:blank:]]*([ABC])[[:blank:]]*$ ]]; then
+        printf '%s\n' 'Ошибка: укажите два стека (A, B или C).'
+        continue
+    fi
+    from=${BASH_REMATCH[1]}
+    to=${BASH_REMATCH[2]}
+    declare -n source_stack="stack_$from" target_stack="stack_$to"
+
+    if [[ $from == "$to" ]] || (( ${#source_stack[@]} == 0 )); then
+        printf '%s\n' 'Такое перемещение запрещено!'
+        continue
+    fi
+    disk=${source_stack[-1]}
+    if (( ${#target_stack[@]} > 0 )) && (( disk > target_stack[-1] )); then
+        printf '%s\n' 'Такое перемещение запрещено!'
+        continue
+    fi
+
+    unset 'source_stack[-1]'
+    target_stack+=("$disk")
+    show_towers
+
+    if (( ${#stack_B[@]} == 8 || ${#stack_C[@]} == 8 )); then
+        printf 'Вы победили! Сделано ходов: %d.\n' "$step"
+        exit 0
+    fi
+    ((step += 1))
+done
