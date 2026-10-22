@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+
+set -o pipefail
+
+if (( $# != 1 )); then
+    printf 'Использование: stsuf каталог\n' >&2
+    exit 1
+fi
+if [[ ! -d $1 ]]; then
+    printf 'Каталог не найден: %s\n' "$1" >&2
+    exit 1
+fi
+
+IFS= read -r -d '' directory < <(realpath -ez -- "$1") || exit 1
+exec {files}< <(find "$directory" -type f -print0) || exit 1
+finder=$!
+declare -A counts=()
+
+while IFS= read -r -d '' -u "$files" file; do
+    name=${file##*/}
+    if [[ ${name:1} == *.* ]]; then
+        suffix=.${name##*.}
+    else
+        suffix='no suffix'
+    fi
+    count=${counts["$suffix"]:-0}
+    counts["$suffix"]=$((count + 1))
+done
+
+exec {files}<&-
+wait "$finder" || exit 1
+
+# NUL разделяет записи, даже если пробелы или переводы строк входят в суффикс.
+for suffix in "${!counts[@]}"; do
+    printf '%d\t%s\0' "${counts["$suffix"]}" "$suffix"
+done | LC_ALL=C sort -z -t $'\t' -k1,1nr -k2 | while IFS= read -r -d '' record; do
+    printf '%s: %s\n' "${record#*$'\t'}" "${record%%$'\t'*}" || exit 1
+done
