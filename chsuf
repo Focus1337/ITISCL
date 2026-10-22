@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+
+is_suffix() {
+    [[ $1 == .* && ${1:1} != *[./]* ]]
+}
+
+if (( $# != 3 )); then
+    printf 'Использование: chsuf каталог старый_суффикс новый_суффикс\n' >&2
+    exit 1
+fi
+if [[ ! -d $1 ]]; then
+    printf 'Каталог не найден: %s\n' "$1" >&2
+    exit 1
+fi
+
+old_suffix=$2
+new_suffix=$3
+if ! is_suffix "$old_suffix" || ! is_suffix "$new_suffix"; then
+    printf 'Суффикс должен начинаться с точки и не содержать других точек или косых черт.\n' >&2
+    exit 1
+fi
+if [[ $old_suffix == "$new_suffix" ]]; then exit 0; fi
+
+IFS= read -r -d '' directory < <(realpath -ez -- "$1") || exit 1
+exec {files}< <(find "$directory" -type f -print0) || exit 1
+finder=$!
+status=0
+
+while IFS= read -r -d '' -u "$files" file; do
+    name=${file##*/}
+    [[ $name == *"$old_suffix" && $name != "$old_suffix" ]] || continue
+    renamed=${name/%"$old_suffix"/"$new_suffix"}
+    target=${file%/*}/$renamed
+
+    if ! mv -nT -- "$file" "$target"; then
+        status=1
+    elif [[ -e $file || -L $file ]]; then
+        printf 'Переименование пропущено: путь уже существует: %s\n' "$target" >&2
+        status=1
+    fi
+done
+
+exec {files}<&-
+wait "$finder" || status=1
+exit "$status"
