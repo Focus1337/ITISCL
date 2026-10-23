@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+
+if (( $# != 1 )); then
+    printf 'Использование: addline каталог\n' >&2
+    exit 1
+fi
+if [[ ! -d $1 ]]; then
+    printf 'Каталог не найден: %s\n' "$1" >&2
+    exit 1
+fi
+
+IFS= read -r -d '' directory < <(realpath -ez -- "$1") || exit 1
+username=$(id -un) || exit 1
+today=$(date -I) || exit 1
+
+temporary=
+cleanup() {
+    if [[ -n $temporary ]]; then rm -f -- "$temporary"; fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+status=0
+shopt -s nullglob dotglob
+for file in "${directory%/}"/*.txt; do
+    [[ -f $file && ! -L $file ]] || continue
+
+    # Записываем полное содержимое перед заменой исходного файла.
+    temporary=$(mktemp -- "${directory%/}/.addline.XXXXXXXX") || exit 1
+    if { printf 'Approved %s %s\n' "$username" "$today" && cat -- "$file"; } > "$temporary" &&
+        chmod --reference="$file" -- "$temporary" &&
+        mv -fT -- "$temporary" "$file"; then
+        temporary=
+    else
+        printf 'Не удалось обновить файл: %s\n' "$file" >&2
+        cleanup || exit 1
+        temporary=
+        status=1
+    fi
+done
+
+exit "$status"
