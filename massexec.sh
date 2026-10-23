@@ -36,7 +36,7 @@ IFS= read -r -d '' directory < <(realpath -ez -- "$directory") || exit 1
 
 worker=$1
 if [[ $worker != */* ]]; then
-    worker=$(type -P -- "$worker") || fail "Команда не найдена: $1"
+    worker=$(type -P -- "$worker") || worker=./$1
 fi
 [[ -f $worker && -x $worker ]] || fail "Команда не является исполняемым файлом: $1"
 if [[ -z $number ]]; then number=$(nproc) || exit 1; fi
